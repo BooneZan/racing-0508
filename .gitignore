@@ -3,6 +3,9 @@ build/
 dist/
 coverage/
 .codex-run/
+backend/target/
+backend/data/
+backend/.run/
 .DS_Store
 *.log
 .env*

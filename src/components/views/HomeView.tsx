@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { Heart, Share2, Activity, Calendar, Clock, Map, Radio, ChevronRight, Bookmark, Check, ArrowLeft } from 'lucide-react';
+import { Heart, Share2, Activity, Calendar, Clock, Map, Radio, ChevronRight, Bookmark, Check, ArrowLeft, MessageCircle } from 'lucide-react';
 import { MOCK_NEWS, MOCK_RACES, MOCK_CAROUSEL } from '../../constants';
 import { useApp } from '../../AppContext';
 import { NewsItem } from '../../types';
 import CommentThread from '../CommentThread';
 
 export default function HomeView() {
-  const { setView, setRaceTab, toggleSavedItem, isSavedItem, routeIntent, clearRouteIntent } = useApp();
+  const { setView, setRaceTab, toggleSavedItem, isSavedItem, routeIntent, clearRouteIntent, openRoute } = useApp();
   const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
   const [shareToast, setShareToast] = useState('');
   const liveRace = MOCK_RACES.find(r => r.status === 'LIVE');
@@ -65,13 +65,20 @@ export default function HomeView() {
               {selectedNews.summary || '这条新闻已关联赛事、资料和社区讨论，方便从首页快速进入深度阅读。'}
             </p>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 onClick={() => saveNews(selectedNews)}
                 className={`h-12 rounded-2xl border flex items-center justify-center gap-2 text-[11px] font-black active:scale-[0.98] ${isSavedItem(`news-${selectedNews.id}`) ? 'bg-racing-red/5 border-racing-red/10 text-racing-red' : 'bg-white border-slate-100 text-slate-600'}`}
               >
                 <Bookmark className="w-4 h-4" />
                 {isSavedItem(`news-${selectedNews.id}`) ? '已收藏' : '收藏'}
+              </button>
+              <button
+                onClick={() => openRoute({ view: 'community', kind: 'feedback', id: 'compose' })}
+                className="h-12 rounded-2xl bg-white border border-slate-100 text-slate-600 flex items-center justify-center gap-1.5 text-[10px] font-black active:scale-[0.98]"
+              >
+                <MessageCircle className="w-4 h-4" />
+                纠错
               </button>
               <button
                 onClick={() => shareNews(selectedNews)}

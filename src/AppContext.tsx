@@ -4,7 +4,7 @@ import { MOCK_FOCUS_ENTITIES } from './constants';
 
 export type AppView = 'home' | 'races' | 'focus' | 'community' | 'gear' | 'profile';
 export type RaceTab = 'news' | 'schedule' | 'results' | 'standings' | 'live' | 'data';
-export type AppRouteKind = 'news' | 'race' | 'post' | 'compose' | 'gear' | 'game' | 'brand' | 'setup';
+export type AppRouteKind = 'news' | 'race' | 'post' | 'compose' | 'feedback' | 'gear' | 'game' | 'brand' | 'setup';
 
 export interface AppRouteIntent {
   view: AppView;

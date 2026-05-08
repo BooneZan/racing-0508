@@ -6,6 +6,7 @@ import {
   Check,
   ChevronRight,
   Filter,
+  Flag,
   Heart,
   ImagePlus,
   MessageCircle,
@@ -14,10 +15,12 @@ import {
   Share2,
   Star,
   Tag,
+  UserX,
   Users,
 } from 'lucide-react';
 import { useApp } from '../../AppContext';
 import CommentThread, { type ThreadCommentSeed } from '../CommentThread';
+import FeedbackCenter from '../FeedbackCenter';
 
 type FeedTab = 'hot' | 'new' | 'following';
 
@@ -129,6 +132,10 @@ export default function CommunityView() {
   const [shareToast, setShareToast] = useState('');
   const [scoreOpen, setScoreOpen] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackInitialMode, setFeedbackInitialMode] = useState<'list' | 'compose'>('list');
+  const [reportedPosts, setReportedPosts] = useState<string[]>([]);
+  const [blockedAuthors, setBlockedAuthors] = useState<string[]>([]);
   const [communityScores, setCommunityScores] = useState<Record<string, number>>({});
 
   useEffect(() => {
@@ -158,10 +165,20 @@ export default function CommunityView() {
       setSelectedPost(null);
     }
 
+    if (routeIntent.kind === 'feedback') {
+      setFeedbackInitialMode(routeIntent.id === 'compose' ? 'compose' : 'list');
+      setFeedbackOpen(true);
+      setComposerOpen(false);
+      setFilterOpen(false);
+      setScoreOpen(false);
+      setSelectedPost(null);
+    }
+
     clearRouteIntent();
   }, [routeIntent, posts, clearRouteIntent]);
 
   const visiblePosts = posts
+    .filter(post => !blockedAuthors.includes(post.author))
     .filter(post => !selectedTag || post.tags.includes(selectedTag) || post.title.includes(selectedTag) || post.content.includes(selectedTag))
     .filter(post => !selectedPostType || post.type === selectedPostType)
     .filter(post => activeFeed !== 'following' || followedAuthors.includes(post.author))
@@ -232,6 +249,19 @@ export default function CommunityView() {
   const sharePost = (post: CommunityPostState) => {
     void navigator.clipboard?.writeText(`INTAKE RACING 社区 · ${post.title}`);
     setShareToast('帖子分享链接已准备好');
+    window.setTimeout(() => setShareToast(''), 1500);
+  };
+
+  const reportPost = (post: CommunityPostState) => {
+    setReportedPosts(previous => previous.includes(post.id) ? previous : [...previous, post.id]);
+    setShareToast('已收到举报，内容会进入审核队列');
+    window.setTimeout(() => setShareToast(''), 1500);
+  };
+
+  const blockAuthor = (author: string) => {
+    setBlockedAuthors(previous => previous.includes(author) ? previous : [...previous, author]);
+    setSelectedPost(null);
+    setShareToast('已屏蔽该作者，信息流会自动过滤');
     window.setTimeout(() => setShareToast(''), 1500);
   };
 
@@ -360,6 +390,18 @@ export default function CommunityView() {
     );
   };
 
+  if (feedbackOpen) {
+    return (
+      <FeedbackCenter
+        initialMode={feedbackInitialMode}
+        onBack={() => {
+          setFeedbackOpen(false);
+          setFeedbackInitialMode('list');
+        }}
+      />
+    );
+  }
+
   if (selectedPost) {
     return (
       <div className="space-y-5 pb-20">
@@ -434,6 +476,25 @@ export default function CommunityView() {
             </button>
           </div>
         </div>
+
+          <div className="rounded-[1.5rem] bg-white/80 border border-slate-100 p-3 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => reportPost(selectedPost)}
+              className={`rounded-2xl py-3 flex items-center justify-center gap-2 border text-[10px] font-black active:scale-[0.98] ${reportedPosts.includes(selectedPost.id) ? 'bg-amber-50 border-amber-100 text-amber-600' : 'bg-white border-slate-100 text-slate-500'}`}
+            >
+              <Flag className="w-4 h-4" />
+              {reportedPosts.includes(selectedPost.id) ? '已举报' : '举报内容'}
+            </button>
+            <button
+              type="button"
+              onClick={() => blockAuthor(selectedPost.author)}
+              className="rounded-2xl py-3 flex items-center justify-center gap-2 bg-white border border-slate-100 text-[10px] font-black text-slate-500 active:scale-[0.98]"
+            >
+              <UserX className="w-4 h-4" />
+              屏蔽作者
+            </button>
+          </div>
 
         <CommentThread
           contentId={`community-${selectedPost.id}`}
@@ -610,6 +671,37 @@ export default function CommunityView() {
                立即参与 <ChevronRight className="w-3 h-3" />
             </button>
          </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => {
+            setFeedbackInitialMode('list');
+            setFeedbackOpen(true);
+          }}
+          className="glass-morphism rounded-[1.5rem] p-4 border border-white/80 shadow-premium text-left active:scale-[0.98] transition-all"
+        >
+          <div className="w-10 h-10 rounded-2xl bg-racing-red/5 border border-racing-red/10 flex items-center justify-center">
+            <MessageCircle className="w-4 h-4 text-racing-red" />
+          </div>
+          <h3 className="mt-3 text-[13px] font-display font-black italic text-slate-900">反馈专区</h3>
+          <p className="mt-1 text-[9px] font-bold text-slate-400 leading-relaxed">提建议、报问题、纠错资料，看官方处理状态</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setFeedbackInitialMode('compose');
+            setFeedbackOpen(true);
+          }}
+          className="glass-morphism rounded-[1.5rem] p-4 border border-white/80 shadow-premium text-left active:scale-[0.98] transition-all"
+        >
+          <div className="w-10 h-10 rounded-2xl bg-racing-blue/5 border border-racing-blue/10 flex items-center justify-center">
+            <PlusSquare className="w-4 h-4 text-racing-blue" />
+          </div>
+          <h3 className="mt-3 text-[13px] font-display font-black italic text-slate-900">共创建议</h3>
+          <p className="mt-1 text-[9px] font-bold text-slate-400 leading-relaxed">把想法写成可投票、可跟进的产品需求</p>
+        </button>
       </div>
 
       <div className="space-y-4">

@@ -8,6 +8,8 @@ import CommunityView from './components/views/CommunityView';
 import GearView from './components/views/GearView';
 import ProfileView from './components/views/ProfileView';
 
+const AdminApp = React.lazy(() => import('./admin/AdminApp'));
+
 function AppContent() {
   const { activeView } = useApp();
 
@@ -31,6 +33,14 @@ function AppContent() {
 }
 
 export default function App() {
+  if (window.location.pathname.startsWith('/admin')) {
+    return (
+      <React.Suspense fallback={<div className="min-h-screen bg-slate-950 p-8 text-white">管理后台加载中...</div>}>
+        <AdminApp />
+      </React.Suspense>
+    );
+  }
+
   return (
     <AppProvider>
       <AppContent />

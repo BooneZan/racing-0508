@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowUpRight, Bookmark, Camera, Check, Gamepad2, Gauge, Pencil, Plus, Save, Shield, Trash2, Trophy, User, Wrench, X } from 'lucide-react';
+import { ArrowUpRight, Bookmark, Camera, Check, Gamepad2, Gauge, Lightbulb, MessageSquare, Pencil, Plus, Save, Shield, Trash2, Trophy, User, Wrench, X } from 'lucide-react';
 import { useApp } from '../../AppContext';
 import { SavedItem } from '../../types';
 
@@ -11,6 +11,8 @@ export default function ProfileView() {
   const [newGear, setNewGear] = useState('');
   const [newGame, setNewGame] = useState('');
   const [profileToast, setProfileToast] = useState('');
+  const [savedFilter, setSavedFilter] = useState<'all' | SavedItem['type']>('all');
+  const filteredSavedItems = savedFilter === 'all' ? savedItems : savedItems.filter(item => item.type === savedFilter);
 
   useEffect(() => {
     if (!editing) setDraft(userProfile);
@@ -207,13 +209,56 @@ export default function ProfileView() {
         <ProfileStat icon={Shield} label="收藏" value={`${savedItems.length} 项`} />
       </div>
 
+      <section className="grid grid-cols-2 gap-3">
+        <button
+          type="button"
+          onClick={() => openRoute({ view: 'community', kind: 'feedback' })}
+          className="glass-morphism rounded-[1.5rem] p-4 border border-white/80 shadow-premium text-left active:scale-[0.98] transition-all"
+        >
+          <div className="w-10 h-10 rounded-2xl bg-racing-red/5 border border-racing-red/10 flex items-center justify-center">
+            <MessageSquare className="w-4 h-4 text-racing-red" />
+          </div>
+          <h3 className="mt-3 text-[13px] font-display font-black italic text-slate-900">我的反馈</h3>
+          <p className="mt-1 text-[9px] font-bold text-slate-400 leading-relaxed">查看建议、投票、官方状态和版本更新</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => openRoute({ view: 'community', kind: 'feedback', id: 'compose' })}
+          className="glass-morphism rounded-[1.5rem] p-4 border border-white/80 shadow-premium text-left active:scale-[0.98] transition-all"
+        >
+          <div className="w-10 h-10 rounded-2xl bg-racing-blue/5 border border-racing-blue/10 flex items-center justify-center">
+            <Lightbulb className="w-4 h-4 text-racing-blue" />
+          </div>
+          <h3 className="mt-3 text-[13px] font-display font-black italic text-slate-900">提个想法</h3>
+          <p className="mt-1 text-[9px] font-bold text-slate-400 leading-relaxed">功能建议、内容纠错、问题反馈都从这里提交</p>
+        </button>
+      </section>
+
       <section className="space-y-4">
         <div className="flex items-center justify-between px-1">
           <h3 className="text-[11px] font-black uppercase tracking-[0.2em] text-slate-500">收藏内容 Saved</h3>
           <span className="text-[10px] font-bold text-slate-400">新闻、赛事、设备、帖子统一管理</span>
         </div>
+        <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 pb-1">
+          {[
+            { id: 'all', label: '全部' },
+            { id: 'news', label: '新闻' },
+            { id: 'race', label: '赛事' },
+            { id: 'gear', label: '模拟' },
+            { id: 'post', label: '社区' },
+          ].map(item => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSavedFilter(item.id as 'all' | SavedItem['type'])}
+              className={`px-4 py-2 rounded-full text-[10px] font-black whitespace-nowrap border ${savedFilter === item.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-500 border-slate-100'}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
         <div className="space-y-3">
-          {savedItems.length > 0 ? savedItems.map((item) => (
+          {filteredSavedItems.length > 0 ? filteredSavedItems.map((item) => (
             <motion.div key={item.id} layout className="glass-morphism rounded-[1.5rem] p-4 border border-white/80 shadow-premium flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-racing-red/5 border border-racing-red/10 flex items-center justify-center flex-none">
                 <Bookmark className="w-4 h-4 text-racing-red" />

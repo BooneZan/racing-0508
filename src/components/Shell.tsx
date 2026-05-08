@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Home, Trophy, Users, Shield, Bell, CheckCheck, MessageCircle, Radio, X, Zap } from 'lucide-react';
+import { Home, Trophy, Users, Shield, Bell, CheckCheck, MessageCircle, Radio, Search, X, Zap } from 'lucide-react';
 import { useApp } from '../AppContext';
 import EntityMark from './EntityMark';
+import GlobalSearchPanel from './GlobalSearchPanel';
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const {
@@ -17,6 +18,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     openRoute
   } = useApp();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const tabs = [
     { id: 'home', icon: Home, label: '首页' },
@@ -57,7 +59,21 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setNotificationsOpen(open => !open)}
+              onClick={() => {
+                setSearchOpen(true);
+                setNotificationsOpen(false);
+              }}
+              className="relative w-9 h-9 rounded-full bg-white border border-slate-200/80 shadow-sm flex items-center justify-center transition-colors active:bg-slate-100"
+              aria-label="全局搜索"
+            >
+              <Search className="w-4 h-4 text-slate-500" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setNotificationsOpen(open => !open);
+                setSearchOpen(false);
+              }}
               className={`relative w-9 h-9 rounded-full bg-white border shadow-sm flex items-center justify-center transition-colors active:bg-slate-100 ${notificationsOpen ? 'border-racing-red/40 text-racing-red' : 'border-slate-200/80'}`}
               aria-label="消息通知"
             >
@@ -79,6 +95,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </header>
+
+      <AnimatePresence>
+        {searchOpen && (
+          <GlobalSearchPanel open={searchOpen} onClose={() => setSearchOpen(false)} />
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {notificationsOpen && (

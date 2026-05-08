@@ -17,6 +17,7 @@ import {
   GitCompare,
   LayoutGrid,
   Monitor,
+  MessageCircle,
   Search,
   Settings2,
   Shield,
@@ -881,7 +882,7 @@ export default function GearView() {
               </div>
               <span className="text-[14px] font-black text-racing-red mono-data">{selectedEquipment.price}</span>
             </div>
-            <div className="grid grid-cols-2 gap-3 mt-5">
+            <div className="grid grid-cols-3 gap-2 mt-5">
               <button
                 onClick={() => saveEquipment(selectedEquipment)}
                 className={`h-11 rounded-2xl border flex items-center justify-center gap-2 text-[10px] font-black active:scale-[0.98] ${isSavedItem(`gear-${selectedEquipment.id}`) ? 'bg-racing-red/5 border-racing-red/10 text-racing-red' : 'bg-white border-slate-100 text-slate-500'}`}
@@ -895,6 +896,14 @@ export default function GearView() {
               >
                 <GitCompare className="w-4 h-4" />
                 {compareIds.includes(selectedEquipment.id) ? '已加入对比' : '加入对比'}
+              </button>
+              <button
+                type="button"
+                onClick={() => openRoute({ view: 'community', kind: 'feedback', id: 'compose' })}
+                className="h-11 rounded-2xl bg-white border border-slate-100 text-slate-500 flex items-center justify-center gap-1.5 text-[9px] font-black active:scale-[0.98]"
+              >
+                <MessageCircle className="w-4 h-4" />
+                参数纠错
               </button>
             </div>
             <div className="grid grid-cols-2 gap-3 mt-5">
