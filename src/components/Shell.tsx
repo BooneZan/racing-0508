@@ -4,6 +4,7 @@ import { Home, Trophy, Users, Shield, Bell, CheckCheck, MessageCircle, Radio, Se
 import { useApp } from '../AppContext';
 import EntityMark from './EntityMark';
 import GlobalSearchPanel from './GlobalSearchPanel';
+import { ui } from '../i18n';
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const {
@@ -15,17 +16,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     unreadCount,
     markNotificationRead,
     markAllNotificationsRead,
-    openRoute
+    openRoute,
+    language
   } = useApp();
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
 
   const tabs = [
-    { id: 'home', icon: Home, label: '首页' },
-    { id: 'races', icon: Trophy, label: '赛事' },
-    { id: 'focus', icon: null, label: '主关注' },
-    { id: 'gear', icon: Shield, label: '模拟' },
-    { id: 'community', icon: Users, label: '社区' },
+    { id: 'home', icon: Home, label: ui(language, '首页', 'Home') },
+    { id: 'races', icon: Trophy, label: ui(language, '赛事', 'Races') },
+    { id: 'focus', icon: null, label: ui(language, '主关注', 'Focus') },
+    { id: 'gear', icon: Shield, label: ui(language, '模拟', 'Sim') },
+    { id: 'community', icon: Users, label: ui(language, '社区', 'Community') },
   ] as const;
 
   const openNotification = (notificationId: string, type: string) => {
@@ -64,7 +66,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 setNotificationsOpen(false);
               }}
               className="relative w-9 h-9 rounded-full bg-white border border-slate-200/80 shadow-sm flex items-center justify-center transition-colors active:bg-slate-100"
-              aria-label="全局搜索"
+              aria-label={ui(language, '全局搜索', 'Search')}
             >
               <Search className="w-4 h-4 text-slate-500" />
             </button>
@@ -75,7 +77,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 setSearchOpen(false);
               }}
               className={`relative w-9 h-9 rounded-full bg-white border shadow-sm flex items-center justify-center transition-colors active:bg-slate-100 ${notificationsOpen ? 'border-racing-red/40 text-racing-red' : 'border-slate-200/80'}`}
-              aria-label="消息通知"
+              aria-label={ui(language, '消息通知', 'Notifications')}
             >
               <Bell className="w-4 h-4 text-slate-500" />
               {unreadCount > 0 && (
@@ -88,7 +90,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => setActiveView('profile')}
               className={`w-9 h-9 rounded-full overflow-hidden border transition-colors bg-white shadow-sm p-0.5 ${activeView === 'profile' ? 'border-racing-red' : 'border-slate-200/80'}`}
-              aria-label="个人主页"
+              aria-label={ui(language, '个人主页', 'Profile')}
             >
               <img src={userProfile.avatar} alt="" className="w-full h-full rounded-full object-cover bg-slate-100" />
             </button>
@@ -107,7 +109,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           <>
             <motion.button
               type="button"
-              aria-label="关闭通知"
+              aria-label={ui(language, '关闭通知', 'Close notifications')}
               className="fixed inset-0 z-[60] bg-slate-950/10 backdrop-blur-[1px]"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -124,14 +126,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 <div className="flex items-center justify-between px-1">
                   <div>
                     <p className="text-[10px] font-black text-racing-red uppercase tracking-[0.25em]">Notifications</p>
-                    <h3 className="text-lg font-display font-black italic text-slate-900 mt-1">消息中心</h3>
+                    <h3 className="text-lg font-display font-black italic text-slate-900 mt-1">{ui(language, '消息中心', 'Notification Center')}</h3>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={markAllNotificationsRead}
                       className="w-10 h-10 rounded-2xl bg-white border border-slate-100 shadow-sm flex items-center justify-center active:scale-95"
-                      aria-label="全部已读"
+                      aria-label={ui(language, '全部已读', 'Mark all read')}
                     >
                       <CheckCheck className="w-4 h-4 text-slate-500" />
                     </button>
@@ -139,7 +141,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                       type="button"
                       onClick={() => setNotificationsOpen(false)}
                       className="w-10 h-10 rounded-2xl bg-slate-900 text-white shadow-sm flex items-center justify-center active:scale-95"
-                      aria-label="关闭"
+                      aria-label={ui(language, '关闭', 'Close')}
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -206,7 +208,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                   type="button"
                   key={tab.id}
                   onClick={() => setActiveView('focus')}
-                  aria-label="主关注"
+                  aria-label={ui(language, '主关注', 'Focus')}
                   aria-current={isActive ? 'page' : undefined}
                   className="h-12 w-12 flex items-center justify-center transition-colors"
                 >

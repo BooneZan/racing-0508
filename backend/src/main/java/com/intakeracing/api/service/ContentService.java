@@ -68,6 +68,22 @@ public class ContentService {
   }
 
   @Transactional
+  public ContentDto upsert(ContentUpsertRequest request) {
+    String id = request.id() == null || request.id().isBlank()
+        ? slug(request.kind()) + "-" + UUID.randomUUID()
+        : request.id();
+    ContentRecord record = repository.findById(id)
+        .orElseGet(() -> {
+          ContentRecord created = new ContentRecord(id, request.kind().toUpperCase(Locale.ROOT), request.title());
+          created.setCreatedAt(Instant.now());
+          return created;
+        });
+    apply(record, request);
+    record.setUpdatedAt(Instant.now());
+    return mapper.content(repository.save(record));
+  }
+
+  @Transactional
   public void delete(String id) {
     repository.deleteById(id);
   }

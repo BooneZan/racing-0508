@@ -15,8 +15,18 @@ import {
   MOCK_VIDEO_ITEMS,
 } from '../../constants';
 import { RaceTab, useApp } from '../../AppContext';
+import { NewsItem } from '../../types';
 import EntityMark from '../EntityMark';
 import CommentThread, { type ThreadCommentSeed } from '../CommentThread';
+import { pickNewsText, ui } from '../../i18n';
+import {
+  AppRaceResultsPayload,
+  driverStandingFromApi,
+  fetchF1Results,
+  raceFromApi,
+  teamStandingFromApi,
+  useRacingLiveData,
+} from '../../services/liveApi';
 
 const years = ['2026', '2025', '2024'];
 const shareTargets = ['Facebook', 'X', 'WhatsApp', 'LinkedIn', 'Pinterest', 'Viber'];
@@ -58,6 +68,56 @@ type ResultRow = {
 
 const getResultRowKey = (row: ResultRow) => `${row.pos}-${row.driver}-${row.team}-${row.time}`;
 
+function buildLiveResultRows(result: AppRaceResultsPayload | null, tab: ResultTab): ResultRow[] {
+  if (!result) return [];
+  if (tab === 'race') {
+    return result.raceRows.map(row => ({
+      pos: row.pos,
+      driver: row.driver,
+      team: row.team,
+      laps: row.laps,
+      time: row.time,
+      avg: row.avg,
+      stops: row.stops,
+      points: row.points,
+      chassis: row.chassis,
+      engine: row.engine,
+      reason: row.reason,
+    }));
+  }
+  if (tab === 'qualifying') {
+    return result.qualifyingRows.map(row => ({
+      pos: row.pos,
+      driver: row.driver,
+      team: row.team,
+      laps: 'Q1 / Q2 / Q3',
+      time: [row.q1, row.q2, row.q3].filter(Boolean).join(' / ') || '-',
+      avg: '-',
+      stops: '-',
+      points: '-',
+      chassis: row.team,
+      engine: '-',
+      reason: '排位成绩',
+    }));
+  }
+  if (tab === 'pit') {
+    return (result.pitStopRows || []).map((row, index) => ({
+      pos: String(index + 1),
+      driver: String(row.driverId || row.driver_number || 'Driver'),
+      team: 'Pit lane',
+      laps: String(row.lap || '-'),
+      time: String(row.duration || row.time || '-'),
+      avg: '-',
+      stops: String(row.stop || index + 1),
+      points: '-',
+      chassis: 'Open timing',
+      engine: '-',
+      reason: '进站记录',
+    }));
+  }
+  return [];
+}
+
 export default function RacesView() {
   const [activeSeries, setActiveSeries] = useState('f1');
   const [selectedYear, setSelectedYear] = useState('2026');
@@ -80,13 +140,23 @@ export default function RacesView() {
   const [remindedRaceIds, setRemindedRaceIds] = useState<string[]>([]);
   const [ratedDrivers, setRatedDrivers] = useState<Record<string, number>>({});
   const [raceToast, setRaceToast] = useState('');
-  const { raceTab: activeTab, setRaceTab: setActiveTab, setMainFocus, toggleSavedItem, isSavedItem, routeIntent, clearRouteIntent } = useApp();
+  const [liveResults, setLiveResults] = useState<AppRaceResultsPayload | null>(null);
+  const { raceTab: activeTab, setRaceTab: setActiveTab, setMainFocus, toggleSavedItem, isSavedItem, routeIntent, clearRouteIntent, language } = useApp();
 
-  const liveRace = MOCK_RACES.find(race => race.status === 'LIVE' && race.seriesId === activeSeries);
-  const filteredRaces = MOCK_RACES.filter(race => race.seriesId === activeSeries);
-  const primaryRace = filteredRaces.find(race => race.status !== 'FINISHED') || filteredRaces[0];
+  const dataSeason = selectedYear === '2026' ? 'current' : selectedYear;
+  const { overview, news: liveNews, loading, error } = useRacingLiveData(dataSeason, 18);
+  const liveF1Races = useMemo(() => overview?.races?.map(raceFromApi) || [], [overview]);
+  const racePool = activeSeries === 'f1' ? liveF1Races : MOCK_RACES;
+  const localizedLiveNews = useMemo(() => liveNews.map(item => pickNewsText(item, language)), [liveNews, language]);
+  const allNewsItems = useMemo(() => [...localizedLiveNews, ...MOCK_NEWS.map(item => pickNewsText(item, language))], [localizedLiveNews, language]);
+  const liveRace = racePool.find(race => race.status === 'LIVE' && race.seriesId === activeSeries);
+  const filteredRaces = racePool.filter(race => race.seriesId === activeSeries);
+  const primaryRace = activeTab === 'results'
+    ? [...filteredRaces].reverse().find(race => race.status === 'FINISHED') || filteredRaces.find(race => race.status !== 'FINISHED') || filteredRaces[0]
+    : filteredRaces.find(race => race.status !== 'FINISHED') || filteredRaces[0];
   const selectedRace = filteredRaces.find(race => race.id === selectedRaceId) || primaryRace;
-  const selectedRacePage = MOCK_RACES.find(race => race.id === selectedRacePageId);
+  const heroRace = liveRace || selectedRace;
+  const selectedRacePage = racePool.find(race => race.id === selectedRacePageId);
   const seriesInfo = MOCK_RACE_SERIES.find(series => series.id === activeSeries);
   const seriesEntities = MOCK_FOCUS_ENTITIES.filter(entity => entity.seriesId === activeSeries);
   const activeDrivers = seriesEntities.filter(entity => entity.type === 'DRIVER');
@@ -104,21 +174,24 @@ export default function RacesView() {
     }));
 
   const seriesNews = useMemo(() => {
+    if (activeSeries === 'f1' && localizedLiveNews.length) return localizedLiveNews;
+    if (activeSeries === 'f1') return [];
     const seriesTag = activeSeries.toUpperCase();
-    return MOCK_NEWS.filter(news => news.tags.some(tag => tag.toUpperCase() === seriesTag));
-  }, [activeSeries]);
+    return MOCK_NEWS.filter(news => news.tags.some(tag => tag.toUpperCase() === seriesTag)).map(item => pickNewsText(item, language));
+  }, [activeSeries, localizedLiveNews, language]);
 
   const newsFilters = ['全部', ...Array.from(new Set(seriesNews.map(news => news.category || '快讯')))];
   const visibleNews = activeNewsFilter === '全部' ? seriesNews : seriesNews.filter(news => (news.category || '快讯') === activeNewsFilter);
-  const selectedNews = MOCK_NEWS.find(news => news.id === selectedNewsId);
-  const relatedNews = MOCK_NEWS.filter(news => news.id !== selectedNews?.id && news.tags.some(tag => selectedNews?.tags.includes(tag))).slice(0, 2);
+  const selectedNews = allNewsItems.find(news => news.id === selectedNewsId);
+  const relatedNews = allNewsItems.filter(news => news.id !== selectedNews?.id && news.tags.some(tag => selectedNews?.tags.includes(tag))).slice(0, 2);
   const videos = MOCK_VIDEO_ITEMS.filter(item => item.seriesId === activeSeries || activeSeries === 'f1');
   const galleries = MOCK_PHOTO_GALLERIES.filter(item => item.seriesId === activeSeries || activeSeries === 'f1');
   const selectedVideo = videos.find(video => video.id === selectedVideoId);
   const selectedGallery = galleries.find(gallery => gallery.id === selectedGalleryId);
   const videoFilters = ['全部', 'Driver', 'Team', 'Event', 'Location', 'Date'];
   const resultPack = MOCK_RESULT_PACKS.find(pack => pack.raceId === selectedRace?.id) || MOCK_RESULT_PACKS.find(pack => pack.raceId === 'f1-italy');
-  const resultRows = (resultPack?.tabs[resultTab] || []) as ResultRow[];
+  const liveResultRows = useMemo(() => buildLiveResultRows(liveResults, resultTab), [liveResults, resultTab]);
+  const resultRows = liveResultRows.length ? liveResultRows : (activeSeries === 'f1' && liveResults ? [] : (resultPack?.tabs[resultTab] || []) as ResultRow[]);
   const displayedResultRows = resultRows.length ? resultRows : [{
     pos: '-',
     driver: '暂无此项结果',
@@ -135,13 +208,23 @@ export default function RacesView() {
   const selectedResultRow = selectedResultRowKey ? displayedResultRows.find(row => getResultRowKey(row) === selectedResultRowKey) : null;
   const selectedDataEntity = selectedDataEntityId ? MOCK_FOCUS_ENTITIES.find(entity => entity.id === selectedDataEntityId) : null;
   const selectedDataTeam = selectedDataTeamId ? activeTeams.find(team => team.id === selectedDataTeamId) : null;
-  const liveUpdates = MOCK_LIVE_UPDATES
-    .filter(update => update.seriesId === activeSeries || activeSeries === 'f1')
-    .slice()
-    .sort((a, b) => liveSort === 'new' ? b.time.localeCompare(a.time) : b.lap.localeCompare(a.lap));
+  const liveUpdates = useMemo(() => {
+    const openRaceControl = activeSeries === 'f1' && overview?.live?.raceControl?.length
+      ? overview.live.raceControl.map((item, index) => ({
+        id: `openf1-race-control-${index}`,
+        seriesId: 'f1',
+        lap: item.lap_number ? `L${item.lap_number}` : 'RC',
+        time: String(item.date || item.time || '').replace('T', ' ').slice(0, 16),
+        type: String(item.category || item.flag || 'Race Control'),
+        text: String(item.message || item.scope || 'OpenF1 Race Control update'),
+      }))
+      : [];
+    const updates = openRaceControl.length ? openRaceControl : (activeSeries === 'f1' ? [] : MOCK_LIVE_UPDATES.filter(update => update.seriesId === activeSeries || activeSeries === 'f1'));
+    return updates.slice().sort((a, b) => liveSort === 'new' ? b.time.localeCompare(a.time) : b.lap.localeCompare(a.lap));
+  }, [activeSeries, liveSort, overview]);
   const ratings = MOCK_DRIVER_RATINGS.filter(rating => rating.seriesId === activeSeries || activeSeries === 'f1');
   const driverStandingRows = activeSeries === 'f1'
-    ? MOCK_STANDINGS
+    ? (overview?.driverStandings?.length ? overview.driverStandings.map(driverStandingFromApi) : [])
     : activeDrivers.map((driver, index) => ({
       position: index + 1,
       driver: driver.name,
@@ -149,13 +232,35 @@ export default function RacesView() {
       points: 120 - index * 14,
       trend: index === 0 ? 'up' : 'steady' as const
     }));
+  const teamStandingRows = activeSeries === 'f1' && overview?.constructorStandings?.length
+    ? overview.constructorStandings.map(teamStandingFromApi)
+    : activeSeries === 'f1'
+      ? []
+      : activeTeams.map((team, index) => ({ position: index + 1, team: team.name, points: 420 - index * 38 }));
+
+  useEffect(() => {
+    const round = selectedRace?.round;
+    if (activeSeries !== 'f1' || !round) {
+      setLiveResults(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    fetchF1Results(dataSeason, round, controller.signal)
+      .then(setLiveResults)
+      .catch(() => {
+        if (!controller.signal.aborted) setLiveResults(null);
+      });
+
+    return () => controller.abort();
+  }, [activeSeries, dataSeason, selectedRace?.round]);
 
   useEffect(() => {
     if (routeIntent?.view !== 'races') return;
     if (routeIntent.tab) setActiveTab(routeIntent.tab);
 
     if (routeIntent.kind === 'news') {
-      const target = MOCK_NEWS.find(news => news.id === routeIntent.id);
+      const target = allNewsItems.find(news => news.id === routeIntent.id);
       if (target) {
         const matchingSeries = MOCK_RACE_SERIES.find(series => target.tags.some(tag => tag.toLowerCase() === series.id.toLowerCase()));
         if (matchingSeries) setActiveSeries(matchingSeries.id);
@@ -171,7 +276,7 @@ export default function RacesView() {
     }
 
     if (routeIntent.kind === 'race') {
-      const target = MOCK_RACES.find(race => race.id === routeIntent.id);
+      const target = racePool.find(race => race.id === routeIntent.id);
       if (target) {
         setActiveSeries(target.seriesId);
         setActiveTab(routeIntent.tab || 'schedule');
@@ -187,7 +292,7 @@ export default function RacesView() {
     }
 
     clearRouteIntent();
-  }, [routeIntent, clearRouteIntent, setActiveTab]);
+  }, [routeIntent, clearRouteIntent, setActiveTab, allNewsItems, racePool]);
 
   const switchSeries = (seriesId: string) => {
     setActiveSeries(seriesId);
@@ -249,6 +354,15 @@ export default function RacesView() {
       <span className="text-[11px] font-black tracking-wide">{raceToast}</span>
     </motion.div>
   );
+  const latestWeather = overview?.live?.weather?.[0];
+  const environmentValue = latestWeather
+    ? `赛道 ${latestWeather.track_temperature ?? '-'}°C · 气温 ${latestWeather.air_temperature ?? '-'}°C`
+    : '等待 OpenF1 天气快照';
+  const liveProgressValue = liveRace?.currentSession
+    ? `${liveRace.currentSession.name} · ${liveRace.currentSession.localTime || liveRace.currentSession.time}`
+    : overview?.latestSession
+      ? `${String(overview.latestSession.session_name || '最近场次')} · OpenF1 latest`
+      : '暂无当前直播';
 
   if (selectedNews) {
     return (
@@ -378,17 +492,17 @@ export default function RacesView() {
           <div className="absolute top-0 right-0 w-40 h-40 bg-racing-red/5 blur-3xl rounded-full" />
           <div className="relative z-10">
             <div className="flex items-center gap-2 mb-3">
-              <span className="text-[9px] font-bold text-racing-red uppercase tracking-[0.22em] bg-racing-red/10 px-3 py-1 rounded-full border border-racing-red/20 shadow-sm">直播中心 Live</span>
-              <span className="text-[9px] font-bold text-green-700 uppercase tracking-widest bg-green-50 px-2.5 py-1 rounded-full border border-green-100">已连接</span>
+              <span className="text-[9px] font-bold text-racing-red uppercase tracking-[0.22em] bg-racing-red/10 px-3 py-1 rounded-full border border-racing-red/20 shadow-sm">{liveRace ? '直播中心 Live' : '赛事中心 Race Hub'}</span>
+              <span className="text-[9px] font-bold text-green-700 uppercase tracking-widest bg-green-50 px-2.5 py-1 rounded-full border border-green-100">{liveRace ? '已连接' : loading ? '同步中' : '无直播'}</span>
             </div>
-            <h2 className="text-xl font-bold tracking-tight text-slate-900 uppercase italic leading-tight">{liveRace.name}</h2>
+            <h2 className="text-xl font-bold tracking-tight text-slate-900 uppercase italic leading-tight">{heroRace?.name || '正在同步赛事数据'}</h2>
             <p className="text-[11px] font-medium text-slate-400 flex items-center gap-1.5 mt-2 uppercase tracking-wide">
-              <Map className="w-3 h-3" /> {liveRace.circuit}
+              <Map className="w-3 h-3" /> {heroRace?.circuit || (error ? '数据源暂不可用' : 'Jolpica-F1 / OpenF1')}
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3 relative z-10">
-            <InfoTile label="环境" value="干地 · 28.4°C · 气温 25.1°C" icon={Clock} />
-            <InfoTile label="进度" value="正赛进行中 · 第 42/53 圈" icon={Activity} />
+            <InfoTile label="环境" value={environmentValue} icon={Clock} />
+            <InfoTile label="进度" value={liveProgressValue} icon={Activity} />
           </div>
           <button
             type="button"
@@ -408,9 +522,11 @@ export default function RacesView() {
             <div className="w-1.5 h-1.5 bg-slate-400 rounded-full" />
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">No Live Sessions</span>
           </div>
-          <p className="text-[10px] font-black text-racing-red uppercase tracking-[0.3em] mb-2">{activeSeries} Series Info</p>
-          <h2 className="text-xl font-bold text-white">{seriesInfo?.name}</h2>
-          <p className="text-xs text-white/60 mt-1 max-w-[260px] leading-relaxed">{seriesInfo?.description}</p>
+          <p className="text-[10px] font-black text-racing-red uppercase tracking-[0.3em] mb-2">{primaryRace?.countdown || `${activeSeries} Series Info`}</p>
+          <h2 className="text-xl font-bold text-white">{primaryRace?.name || seriesInfo?.name}</h2>
+          <p className="text-xs text-white/60 mt-1 max-w-[260px] leading-relaxed">
+            {primaryRace ? `${primaryRace.circuit} · ${primaryRace.localTime || primaryRace.date}` : seriesInfo?.description}
+          </p>
           <Globe className="absolute right-[-10%] top-[-10%] w-48 h-48 text-white/5 pointer-events-none" />
         </div>
       )}
@@ -473,7 +589,7 @@ export default function RacesView() {
                           </button>
                         ))}
                       </div>
-                      {(visibleNews.length ? visibleNews : seriesNews).map(news => (
+                      {visibleNews.length ? visibleNews.map(news => (
                         <button key={news.id} onClick={() => setSelectedNewsId(news.id)} className="w-full flex gap-4 group glass-morphism rounded-2xl p-3 border border-white/80 text-left active:scale-[0.99] transition-all">
                           <div className="w-24 h-16 rounded-xl overflow-hidden flex-none">
                             <img src={news.image} className="w-full h-full object-cover" alt="" />
@@ -490,7 +606,12 @@ export default function RacesView() {
                             <p className="text-[9px] text-gray-500 font-bold uppercase">{news.source}</p>
                           </div>
                         </button>
-                      ))}
+                      )) : (
+                        <SyncState
+                          title={loading ? '正在同步 Motorsport 最新动态' : '暂无可显示动态'}
+                          text={error || 'F1 新闻会从 Motorsport RSS 独立同步，接口返回后这里会直接显示新闻、深度分析和采访内容。'}
+                        />
+                      )}
                     </div>
                   )}
 
@@ -555,27 +676,32 @@ export default function RacesView() {
             <section className="space-y-5">
               <HeaderWithYears series={seriesInfo?.name || activeSeries} label="Schedule" selectedYear={selectedYear} onYear={setSelectedYear} />
               <div className="space-y-4">
-                {(filteredRaces.length ? filteredRaces : [primaryRace]).filter(Boolean).map(race => (
+                {filteredRaces.length ? filteredRaces.map(race => (
                   <button
-                    key={race!.id}
-                    onClick={() => setSelectedRacePageId(race!.id)}
+                    key={race.id}
+                    onClick={() => setSelectedRacePageId(race.id)}
                     className="w-full glass-morphism rounded-2xl border border-black/5 overflow-hidden p-4 flex items-center gap-4 active:scale-[0.99] transition-all text-left"
                   >
                     <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 flex flex-col items-center justify-center">
-                      <span className="text-[9px] font-bold text-slate-500 uppercase leading-none">{race!.date.split('.')[0] || 'SEP'}</span>
-                      <span className="text-base font-bold leading-none mt-1 text-slate-900">{race!.date.split('.')[1]?.split(' ')[0] || '15'}</span>
+                      <span className="text-[9px] font-bold text-slate-500 uppercase leading-none">{(race.localTime || race.date).split(' ')[0] || 'TBC'}</span>
+                      <span className="text-base font-bold leading-none mt-1 text-slate-900">{(race.localTime || race.date).split(' ')[1] || `R${race.round || '-'}`}</span>
                     </div>
                     <div className="flex-1 min-w-0">
-                      <h4 className="text-sm font-bold text-slate-900 truncate">{race!.name}</h4>
-                      <p className="text-[10px] text-slate-500 mt-0.5 flex items-center gap-1"><Map className="w-3 h-3" /> {race!.circuit}</p>
-                      <p className="text-[9px] font-black text-racing-red mt-1">{race!.status === 'LIVE' ? 'LIVE NOW' : race!.status}</p>
+                      <h4 className="text-sm font-bold text-slate-900 truncate">{race.name}</h4>
+                      <p className="text-[10px] text-slate-500 mt-0.5 flex items-center gap-1"><Map className="w-3 h-3" /> {race.circuit}</p>
+                      <p className="text-[9px] font-black text-racing-red mt-1">{race.status === 'LIVE' ? 'LIVE NOW' : race.status}</p>
                     </div>
                     <div className="flex items-center gap-2 text-slate-300">
                       <Ticket className="w-4 h-4" />
                       <ChevronRight className="w-4 h-4" />
                     </div>
                   </button>
-                ))}
+                )) : (
+                  <SyncState
+                    title={loading ? '正在同步 2026 赛程' : '赛程暂不可用'}
+                    text={error || 'F1 赛程会从 Jolpica-F1 拉取当前赛季，返回后将显示所有分站、赛道和本地时间。'}
+                  />
+                )}
               </div>
             </section>
           )}
@@ -644,11 +770,17 @@ export default function RacesView() {
               <HeaderWithYears series={seriesInfo?.name || activeSeries} label="Standings" selectedYear={selectedYear} onYear={setSelectedYear} />
               <Segmented value={standingsMode} items={[{ id: 'drivers', label: 'Drivers' }, { id: 'teams', label: 'Teams' }]} onChange={value => setStandingsMode(value as 'drivers' | 'teams')} />
               <div className="space-y-3">
-                {standingsMode === 'drivers' ? (driverStandingRows.length ? driverStandingRows : MOCK_STANDINGS).map(entry => (
-                  <StandingRow key={entry.driver} position={entry.position} name={entry.driver} meta={entry.team} points={entry.points} onFocus={() => setFocusEntity(entry.driver, 'DRIVER')} />
-                )) : activeTeams.map((team, index) => (
-                  <StandingRow key={team.id} position={index + 1} name={team.name} meta={team.base} points={420 - index * 38} onFocus={() => setFocusEntity(team.name, 'TEAM')} />
-                ))}
+                {standingsMode === 'drivers'
+                  ? (driverStandingRows.length ? driverStandingRows.map(entry => (
+                    <StandingRow key={entry.driver} position={entry.position} name={entry.driver} meta={entry.team} points={entry.points} onFocus={() => setFocusEntity(entry.driver, 'DRIVER')} />
+                  )) : (
+                    <SyncState title={loading ? '正在同步车手积分榜' : '车手积分榜暂不可用'} text={error || 'F1 车手积分榜会从 Jolpica-F1 当前赛季接口同步。'} />
+                  ))
+                  : (teamStandingRows.length ? teamStandingRows.map(team => (
+                    <StandingRow key={team.team} position={team.position} name={team.team} meta="Constructor standings" points={team.points} onFocus={() => setFocusEntity(team.team, 'TEAM')} />
+                  )) : (
+                    <SyncState title={loading ? '正在同步车队积分榜' : '车队积分榜暂不可用'} text={error || 'F1 车队积分榜会从 Jolpica-F1 当前赛季接口同步。'} />
+                  ))}
               </div>
               <div className="glass-morphism rounded-2xl p-4 border border-white/80">
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-3">历史赛季入口</p>
@@ -669,12 +801,14 @@ export default function RacesView() {
                   <Activity className="w-4 h-4 text-racing-red" />
                 </div>
                 <div className="space-y-2">
-                  {(driverStandingRows.length ? driverStandingRows : MOCK_STANDINGS).slice(0, 3).map(entry => (
+                  {driverStandingRows.length ? driverStandingRows.slice(0, 3).map(entry => (
                     <div key={entry.driver} className="flex items-center justify-between rounded-xl bg-white border border-slate-100 px-3 py-2">
                       <p className="text-[11px] font-black text-slate-900">P{entry.position} {entry.driver}</p>
                       <span className="text-[9px] font-black text-slate-400">{entry.team}</span>
                     </div>
-                  ))}
+                  )) : (
+                    <SyncState title={loading ? '正在同步实时积分' : '实时积分暂不可用'} text={error || '无比赛时会显示最近同步的当前赛季前三名；比赛中可叠加 OpenF1 事件。'} compact />
+                  )}
                 </div>
               </div>
               <div className="flex items-center justify-between px-1">
@@ -682,7 +816,7 @@ export default function RacesView() {
                 <button onClick={() => setLiveSort(liveSort === 'new' ? 'lap' : 'new')} className="text-[10px] font-black text-racing-red">{liveSort === 'new' ? '按圈数' : '按时间'}</button>
               </div>
               <div className="space-y-3">
-                {liveUpdates.map(update => (
+                {liveUpdates.length ? liveUpdates.map(update => (
                   <div key={update.id} className="glass-morphism rounded-2xl p-4 border border-white/80">
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-2">
@@ -696,7 +830,9 @@ export default function RacesView() {
                     </div>
                     <p className="text-[12px] leading-relaxed font-medium text-slate-700">{update.text}</p>
                   </div>
-                ))}
+                )) : (
+                  <SyncState title={loading ? '正在同步 OpenF1 事件' : '当前没有实时文字事件'} text={error || '非比赛时间不会伪造 Live Text；比赛中会显示 Race Control、事故、进站和赛会调查等事件。'} />
+                )}
               </div>
             </section>
           )}
@@ -819,6 +955,18 @@ function InfoTile({ label, value, icon: Icon }: { label: string; value: string; 
         <Icon className="w-3.5 h-3.5 text-blue-500" />
         <span className="text-[10px] font-bold text-slate-900 mono-data leading-snug">{value}</span>
       </div>
+    </div>
+  );
+}
+
+function SyncState({ title, text, compact = false }: { title: string; text: string; compact?: boolean }) {
+  return (
+    <div className={`rounded-2xl bg-white border border-slate-100 ${compact ? 'p-3' : 'p-4'} text-left`}>
+      <div className="flex items-center gap-2">
+        <Database className="w-4 h-4 text-racing-red" />
+        <p className="text-[11px] font-black text-slate-900">{title}</p>
+      </div>
+      <p className="mt-2 text-[10px] font-bold text-slate-500 leading-relaxed">{text}</p>
     </div>
   );
 }
@@ -1164,8 +1312,8 @@ function ArticleDetail({
   onShare,
   onOpenRelated,
 }: {
-  news: typeof MOCK_NEWS[number];
-  related: typeof MOCK_NEWS;
+  news: NewsItem;
+  related: NewsItem[];
   onBack: () => void;
   onShare: (text: string) => void;
   onOpenRelated: (id: string) => void;
@@ -1188,7 +1336,7 @@ function ArticleDetail({
           </div>
         </div>
         <div className="p-5 space-y-5">
-          <p className="text-[13px] leading-relaxed text-slate-600 font-medium">{news.summary || '这条动态已关联到当前赛事和资料库。'}</p>
+          <ArticleBody text={news.body || news.summary} fallback="这条动态已关联到当前赛事和资料库。" />
           <div>
             <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.2em] mb-2">分享 / 复制链接</p>
             <div className="grid grid-cols-3 gap-2">
@@ -1237,6 +1385,23 @@ function ArticleDetail({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function ArticleBody({ text, fallback }: { text?: string; fallback: string }) {
+  const paragraphs = (text || fallback)
+    .split(/\n{2,}/)
+    .map(paragraph => paragraph.trim())
+    .filter(Boolean);
+
+  return (
+    <div className="space-y-3">
+      {paragraphs.map((paragraph, index) => (
+        <p key={`${index}-${paragraph.slice(0, 16)}`} className="text-[13px] leading-relaxed text-slate-600 font-medium">
+          {paragraph}
+        </p>
+      ))}
     </div>
   );
 }

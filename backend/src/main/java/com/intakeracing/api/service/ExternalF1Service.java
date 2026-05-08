@@ -1,11 +1,13 @@
 package com.intakeracing.api.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.Duration;
 import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -38,7 +40,10 @@ public class ExternalF1Service {
   private final RestClient restClient;
 
   public ExternalF1Service(RestClient.Builder builder) {
-    this.restClient = builder.build();
+    SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+    requestFactory.setConnectTimeout(Duration.ofSeconds(4));
+    requestFactory.setReadTimeout(Duration.ofSeconds(8));
+    this.restClient = builder.requestFactory(requestFactory).build();
   }
 
   public Map<String, Object> providers() {

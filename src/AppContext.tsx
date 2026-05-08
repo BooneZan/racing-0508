@@ -5,6 +5,7 @@ import { MOCK_FOCUS_ENTITIES } from './constants';
 export type AppView = 'home' | 'races' | 'focus' | 'community' | 'gear' | 'profile';
 export type RaceTab = 'news' | 'schedule' | 'results' | 'standings' | 'live' | 'data';
 export type AppRouteKind = 'news' | 'race' | 'post' | 'compose' | 'feedback' | 'gear' | 'game' | 'brand' | 'setup';
+export type AppLanguage = 'zh' | 'en';
 
 export interface AppRouteIntent {
   view: AppView;
@@ -36,6 +37,9 @@ interface AppContextType {
   routeIntent: AppRouteIntent | null;
   openRoute: (intent: Omit<AppRouteIntent, 'nonce'>) => void;
   clearRouteIntent: () => void;
+  language: AppLanguage;
+  setLanguage: (language: AppLanguage) => void;
+  isZh: boolean;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -122,6 +126,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [activeView, setActiveView] = useState<AppView>('home');
   const [raceTab, setRaceTab] = useState<RaceTab>('schedule');
   const [routeIntent, setRouteIntent] = useState<AppRouteIntent | null>(null);
+  const [language, setLanguage] = useState<AppLanguage>(() => {
+    const stored = readStorage<AppLanguage>('intake.language', 'zh');
+    return stored === 'en' ? 'en' : 'zh';
+  });
   const unreadCount = notifications.filter(notification => !notification.read).length;
   const isSavedItem = (id: string) => savedItems.some(item => item.id === id);
   const saveItem = (item: SavedItem) => {
@@ -167,6 +175,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     writeStorage('intake.notifications', notifications);
   }, [notifications]);
 
+  useEffect(() => {
+    writeStorage('intake.language', language);
+    document.documentElement.lang = language === 'zh' ? 'zh-CN' : 'en';
+  }, [language]);
+
   return (
     <AppContext.Provider value={{ 
       mainFocus, 
@@ -189,7 +202,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setRaceTab,
       routeIntent,
       openRoute,
-      clearRouteIntent
+      clearRouteIntent,
+      language,
+      setLanguage,
+      isZh: language === 'zh'
     }}>
       {children}
     </AppContext.Provider>

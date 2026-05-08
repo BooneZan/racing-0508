@@ -186,4 +186,10 @@ export const adminApi = {
   externalProviders: () => request<ExternalProviders>('/api/external/f1/providers'),
   jolpica: (path: string) => request<unknown>(`/api/external/f1/jolpica/${path}`),
   openF1: (endpoint: string, params?: Record<string, string>) => request<unknown>(`/api/external/f1/openf1/${endpoint}${query(params || {})}`),
+  syncCurrentF1: (season = 'current') => request<{ season: string; imported: number; message: string; syncedAt: string }>(`/api/app/admin/sync/f1/current${query({ season })}`, {
+    method: 'POST',
+  }),
+  syncLatestNews: (limit = 20) => request<{ synced: number; message: string; syncedAt: string }>(`/api/app/admin/sync/news/latest${query({ limit })}`, {
+    method: 'POST',
+  }),
 };

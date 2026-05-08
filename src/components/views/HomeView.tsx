@@ -1,19 +1,38 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { Heart, Share2, Activity, Calendar, Clock, Map, Radio, ChevronRight, Bookmark, Check, ArrowLeft, MessageCircle } from 'lucide-react';
-import { MOCK_NEWS, MOCK_RACES, MOCK_CAROUSEL } from '../../constants';
+import { MOCK_NEWS, MOCK_CAROUSEL } from '../../constants';
 import { useApp } from '../../AppContext';
 import { NewsItem } from '../../types';
 import CommentThread from '../CommentThread';
+import { raceFromApi, useRacingLiveData } from '../../services/liveApi';
+import { localizeCountdown, localizeRaceTime, localizeSessionName, pickNewsText, ui } from '../../i18n';
 
 export default function HomeView() {
-  const { setView, setRaceTab, toggleSavedItem, isSavedItem, routeIntent, clearRouteIntent, openRoute } = useApp();
+  const { setView, setRaceTab, toggleSavedItem, isSavedItem, routeIntent, clearRouteIntent, openRoute, language } = useApp();
   const [selectedNews, setSelectedNews] = useState<NewsItem | null>(null);
   const [shareToast, setShareToast] = useState('');
-  const liveRace = MOCK_RACES.find(r => r.status === 'LIVE');
-  const upcomingRace = MOCK_RACES.find(r => r.status === 'UPCOMING') || MOCK_RACES[0];
+  const { overview, news: liveNews, loading, error } = useRacingLiveData('current', 14);
+  const localizedLiveNews = useMemo(() => liveNews.map(item => pickNewsText(item, language)), [liveNews, language]);
+  const carouselNews = localizedLiveNews.length ? localizedLiveNews.slice(0, 5) : MOCK_CAROUSEL.map(item => pickNewsText(item, language));
+  const feedNews = localizedLiveNews.length ? (localizedLiveNews.length > 5 ? localizedLiveNews.slice(5, 12) : localizedLiveNews) : MOCK_NEWS.map(item => pickNewsText(item, language));
+  const allDisplayNews = useMemo(() => [...carouselNews, ...feedNews], [carouselNews, feedNews]);
+  const liveRace = overview?.currentRace ? raceFromApi(overview.currentRace) : undefined;
+  const upcomingRace = overview?.nextRace ? raceFromApi(overview.nextRace) : undefined;
+  const lastRace = overview?.latestCompletedRace ? raceFromApi(overview.latestCompletedRace) : undefined;
   const isLive = Boolean(liveRace);
-  const raceHub = liveRace || upcomingRace;
+  const raceHub = liveRace || upcomingRace || lastRace;
+  const raceMode = liveRace ? 'live' : upcomingRace ? 'next' : 'last';
+  const activeSession = raceHub?.currentSession || raceHub?.nextSession || raceHub?.sessions?.find(session => session.status !== 'FINISHED') || raceHub?.sessions?.[0];
+  const raceCountdown = localizeCountdown(raceHub?.countdown, language);
+  const raceLocalTime = localizeRaceTime(raceHub?.localTime || raceHub?.date, language);
+  const sessionName = localizeSessionName(activeSession?.name, language);
+  const sessionTime = localizeRaceTime(activeSession?.localTime || activeSession?.time || raceHub?.localTime, language);
+  const raceTitle = raceHub?.name || ui(language, '正在同步 2026 F1 赛历', 'Syncing 2026 F1 Calendar');
+  const raceCircuit = raceHub?.circuit || (error ? ui(language, '请检查后端或外部数据源', 'Check backend or data providers') : 'Jolpica-F1 / OpenF1');
+  const raceBadge = raceHub
+    ? (isLive ? (sessionName || 'LIVE') : (raceCountdown || ui(language, '待定', 'TBC')))
+    : (loading ? ui(language, '同步中', 'Syncing') : ui(language, '待重试', 'Retry'));
   const saveNews = (item: NewsItem) => {
     toggleSavedItem({
       id: `news-${item.id}`,
@@ -25,16 +44,16 @@ export default function HomeView() {
   const shareNews = (item: NewsItem) => {
     const shareText = `INTAKE RACING · ${item.title}`;
     void navigator.clipboard?.writeText(shareText);
-    setShareToast('分享链接已准备好');
+    setShareToast(ui(language, '分享链接已准备好', 'Share text copied'));
     window.setTimeout(() => setShareToast(''), 1500);
   };
 
   useEffect(() => {
     if (routeIntent?.view !== 'home' || routeIntent.kind !== 'news') return;
-    const targetNews = [...MOCK_NEWS, ...MOCK_CAROUSEL].find(item => item.id === routeIntent.id);
+    const targetNews = allDisplayNews.find(item => item.id === routeIntent.id);
     if (targetNews) setSelectedNews(targetNews);
     clearRouteIntent();
-  }, [routeIntent, clearRouteIntent]);
+  }, [routeIntent, clearRouteIntent, allDisplayNews]);
 
   if (selectedNews) {
     return (
@@ -43,7 +62,7 @@ export default function HomeView() {
           onClick={() => setSelectedNews(null)}
           className="flex items-center gap-2 text-[11px] font-black text-slate-500 active:text-racing-red"
         >
-          <ArrowLeft className="w-4 h-4" /> 返回新闻
+          <ArrowLeft className="w-4 h-4" /> {ui(language, '返回新闻', 'Back to News')}
         </button>
 
         <div className="glass-morphism rounded-[2rem] overflow-hidden border border-white/80 shadow-premium">
@@ -52,7 +71,7 @@ export default function HomeView() {
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/15 to-transparent" />
             <div className="absolute bottom-5 left-5 right-5">
               <div className="flex flex-wrap gap-2 mb-3">
-                <span className="text-[9px] font-black bg-racing-red text-white px-2 py-1 rounded-full">{selectedNews.category || '快讯'}</span>
+                <span className="text-[9px] font-black bg-racing-red text-white px-2 py-1 rounded-full">{selectedNews.category || ui(language, '快讯', 'News')}</span>
                 <span className="text-[9px] font-black bg-white/15 text-white px-2 py-1 rounded-full">{selectedNews.source}</span>
                 <span className="text-[9px] font-black bg-white/15 text-white px-2 py-1 rounded-full">{selectedNews.time}</span>
               </div>
@@ -61,9 +80,10 @@ export default function HomeView() {
           </div>
 
           <div className="p-5 space-y-5">
-            <p className="text-[13px] font-bold leading-relaxed text-slate-600">
-              {selectedNews.summary || '这条新闻已关联赛事、资料和社区讨论，方便从首页快速进入深度阅读。'}
-            </p>
+            <ArticleBody
+              text={selectedNews.body || selectedNews.summary}
+              fallback={ui(language, '这条新闻已关联赛事、资料和社区讨论，方便从首页快速进入深度阅读。', 'This story is linked to race data, profiles, and community discussion.')}
+            />
 
             <div className="grid grid-cols-3 gap-2">
               <button
@@ -71,28 +91,28 @@ export default function HomeView() {
                 className={`h-12 rounded-2xl border flex items-center justify-center gap-2 text-[11px] font-black active:scale-[0.98] ${isSavedItem(`news-${selectedNews.id}`) ? 'bg-racing-red/5 border-racing-red/10 text-racing-red' : 'bg-white border-slate-100 text-slate-600'}`}
               >
                 <Bookmark className="w-4 h-4" />
-                {isSavedItem(`news-${selectedNews.id}`) ? '已收藏' : '收藏'}
+                {isSavedItem(`news-${selectedNews.id}`) ? ui(language, '已收藏', 'Saved') : ui(language, '收藏', 'Save')}
               </button>
               <button
                 onClick={() => openRoute({ view: 'community', kind: 'feedback', id: 'compose' })}
                 className="h-12 rounded-2xl bg-white border border-slate-100 text-slate-600 flex items-center justify-center gap-1.5 text-[10px] font-black active:scale-[0.98]"
               >
                 <MessageCircle className="w-4 h-4" />
-                纠错
+                {ui(language, '纠错', 'Report')}
               </button>
               <button
                 onClick={() => shareNews(selectedNews)}
                 className="h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center gap-2 text-[11px] font-black active:scale-[0.98]"
               >
                 <Share2 className="w-4 h-4" />
-                分享
+                {ui(language, '分享', 'Share')}
               </button>
             </div>
 
             <div className="space-y-3">
               {[
-                { title: '为什么重要', text: '新闻会和赛事、车队、车手、设备标签关联，读者能沿着同一条线追踪背景、数据和讨论。' },
-                { title: '可继续讨论', text: '用户读完可以在评论区直接交流，也可以进入社区开帖、给车手评分，或者收藏到个人页稍后再看。' },
+                { title: ui(language, '为什么重要', 'Why It Matters'), text: ui(language, '新闻会和赛事、车队、车手、设备标签关联，读者能沿着同一条线追踪背景、数据和讨论。', 'Stories are connected to races, teams, drivers, and equipment tags so readers can follow the context, data, and discussion.') },
+                { title: ui(language, '可继续讨论', 'Keep Discussing'), text: ui(language, '用户读完可以在评论区直接交流，也可以进入社区开帖、给车手评分，或者收藏到个人页稍后再看。', 'After reading, users can comment, post in the community, rate drivers, or save the story for later.') },
               ].map(section => (
                 <div key={section.title} className="rounded-[1.5rem] bg-white border border-slate-100 p-4">
                   <h4 className="text-[12px] font-black text-slate-900">{section.title}</h4>
@@ -105,7 +125,7 @@ export default function HomeView() {
 
         <CommentThread
           contentId={`home-news-${selectedNews.id}`}
-          title="新闻评论"
+          title={ui(language, '新闻评论', 'News Comments')}
           initialComments={buildNewsComments(selectedNews)}
         />
 
@@ -126,12 +146,12 @@ export default function HomeView() {
       {/* 横向资讯轮播 */}
       <div className="overflow-x-auto no-scrollbar snap-x snap-mandatory">
         <div className="flex gap-4 pb-2">
-          {MOCK_CAROUSEL.map((item, index) => (
+          {carouselNews.map((item, index) => (
             <motion.div
               key={item.id}
               whileTap={{ scale: 0.98 }}
               onClick={() => setSelectedNews(item)}
-              className="relative h-48 min-w-full snap-start rounded-[1.75rem] overflow-hidden group shadow-2xl border border-white/50 cursor-pointer"
+              className="relative h-48 w-full flex-none snap-start rounded-[1.75rem] overflow-hidden group shadow-2xl border border-white/50 cursor-pointer"
               aria-label={item.title}
             >
               <img
@@ -141,7 +161,7 @@ export default function HomeView() {
               />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-900/20 to-transparent" />
               <div className="absolute top-5 right-5 text-[10px] font-black text-white/80 tabular-nums">
-                {String(index + 1).padStart(2, '0')} / {String(MOCK_CAROUSEL.length).padStart(2, '0')}
+                {String(index + 1).padStart(2, '0')} / {String(carouselNews.length).padStart(2, '0')}
               </div>
               <div className="absolute bottom-6 left-6 right-6">
                 <div className="flex gap-2 mb-3">
@@ -171,16 +191,16 @@ export default function HomeView() {
               {isLive ? <Radio className="w-3.5 h-3.5 text-white" /> : <Calendar className="w-3.5 h-3.5 text-white" />}
             </div>
             <div>
-              <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.25em]">比赛日</p>
+              <p className="text-[9px] font-black text-slate-400 uppercase tracking-[0.25em]">{ui(language, '比赛日', 'Race Day')}</p>
               <p className={`text-[9px] font-black italic tabular-nums ${isLive ? 'text-racing-red' : 'text-slate-500'}`}>
-                {isLive ? '当前赛事 LIVE NOW' : '下场赛事 NEXT RACE'}
+                {raceHub ? (raceMode === 'live' ? ui(language, '当前赛事 LIVE NOW', 'LIVE NOW') : raceMode === 'next' ? ui(language, '下一场赛事 NEXT RACE', 'NEXT RACE') : ui(language, '最近完赛 LAST RACE', 'LAST RACE')) : ui(language, '实时同步', 'Live Sync')}
               </p>
             </div>
           </div>
 
           <div className={`rounded-full px-3 py-1.5 border ${isLive ? 'bg-racing-red/5 border-racing-red/10' : 'bg-slate-100 border-slate-200'}`}>
             <span className={`text-[9px] font-black italic ${isLive ? 'text-racing-red' : 'text-slate-500'}`}>
-              {isLive ? 'LAP 42/53' : '4天12时'}
+              {raceBadge}
             </span>
           </div>
         </div>
@@ -188,10 +208,10 @@ export default function HomeView() {
         <div className="relative z-10 mt-4">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0">
-              <h3 className="truncate text-[17px] font-display font-black italic text-slate-900 uppercase">{raceHub?.name}</h3>
+              <h3 className="truncate text-[17px] font-display font-black italic text-slate-900 uppercase">{raceTitle}</h3>
               <p className="mt-1 flex items-center gap-1.5 text-[10px] font-bold text-slate-400">
                 <Map className="w-3 h-3 flex-none" />
-                <span className="truncate">{raceHub?.circuit}</span>
+                <span className="truncate">{raceCircuit}</span>
               </p>
             </div>
 
@@ -202,29 +222,41 @@ export default function HomeView() {
               }}
               className="shrink-0 rounded-full bg-slate-900 px-3.5 py-2.5 text-[10px] font-black text-white shadow-lg active:scale-95"
             >
-              {isLive ? '直播' : '赛程'}
+              {isLive ? ui(language, '直播', 'Live') : ui(language, '赛程', 'Schedule')}
             </button>
           </div>
 
           <div className="grid grid-cols-3 gap-2 mt-4">
-            {isLive ? (
+            {!raceHub ? (
               <>
-                <MiniRaceStat label="圈数" value="42 / 53" />
-                <MiniRaceStat label="领跑" value="L. Norris" />
-                <MiniRaceStat label="差距" value="+1.248s" alert />
+                <MiniRaceStat label={ui(language, '状态', 'Status')} value={loading ? ui(language, '同步中', 'Syncing') : ui(language, '待重试', 'Retry')} alert={Boolean(error)} />
+                <MiniRaceStat label={ui(language, '赛历源', 'Calendar')} value="Jolpica-F1" />
+                <MiniRaceStat label={ui(language, '新闻源', 'News')} value="Motorsport" />
+              </>
+            ) : isLive ? (
+              <>
+                <MiniRaceStat label={ui(language, '场次', 'Session')} value={sessionName || ui(language, '正赛', 'Race')} />
+                <MiniRaceStat label={ui(language, '时间', 'Time')} value={sessionTime || raceLocalTime || ui(language, '实时', 'Live')} />
+                <MiniRaceStat label={ui(language, '来源', 'Source')} value="OpenF1" alert />
               </>
             ) : (
               <>
-                <MiniRaceStat label="距离" value="4天12时" />
-                <MiniRaceStat label="场次" value="FP1" />
-                <MiniRaceStat label="时间" value="周五 19:30" />
+                <MiniRaceStat label={ui(language, '距离', 'Countdown')} value={raceCountdown || ui(language, '待定', 'TBC')} />
+                <MiniRaceStat label={ui(language, '场次', 'Session')} value={sessionName || ui(language, '下一节', 'Next')} />
+                <MiniRaceStat label={ui(language, '时间', 'Time')} value={sessionTime || raceLocalTime || ui(language, '待定', 'TBC')} />
               </>
             )}
           </div>
 
           <div className="mt-3 flex items-center gap-2 text-[10px] font-bold text-slate-400">
             {isLive ? <Activity className="w-3 h-3 text-racing-red" /> : <Clock className="w-3 h-3 text-slate-400" />}
-            <span>{isLive ? '当前有比赛，只显示实时赛事信息' : `${raceHub?.date} · 当前无比赛，显示最近一场赛程`}</span>
+            <span>
+              {!raceHub
+                ? (error || ui(language, '正在同步 2026 赛历、积分榜和比赛日信息', 'Syncing 2026 calendar, standings, and race-day data'))
+                : isLive
+                  ? ui(language, '当前有比赛，只显示实时赛事信息', 'A session is live, showing live race information only')
+                  : `${raceLocalTime} · ${raceMode === 'next' ? ui(language, '当前无比赛，显示下一场赛程', 'No live session, showing the next race') : ui(language, '当前无后续赛程，显示最近完赛', 'No upcoming race, showing the latest completed race')}`}
+            </span>
           </div>
         </div>
       </div>
@@ -232,7 +264,7 @@ export default function HomeView() {
       {/* 深度资讯列表 */}
       <div className="space-y-4">
         <div className="flex items-center justify-between px-1">
-          <h3 className="text-sm font-black uppercase tracking-[0.1em] text-slate-800">深度头条 News</h3>
+          <h3 className="text-sm font-black uppercase tracking-[0.1em] text-slate-800">{ui(language, '深度头条 News', 'Top Stories')}</h3>
           <button
             onClick={() => {
               setRaceTab('news');
@@ -240,12 +272,12 @@ export default function HomeView() {
             }}
             className="text-[10px] font-bold text-slate-400"
           >
-            更多 <ChevronRight className="w-3 h-3 inline" />
+            {ui(language, '更多', 'More')} <ChevronRight className="w-3 h-3 inline" />
           </button>
         </div>
         
         <div className="space-y-4">
-          {MOCK_NEWS.map((item) => (
+          {feedNews.map((item) => (
             <motion.div 
               key={item.id} 
               whileTap={{ scale: 0.98 }}
@@ -311,6 +343,23 @@ function MiniRaceStat({ label, value, alert = false }: { label: string; value: s
     <div className="rounded-2xl bg-white/75 border border-slate-100 px-3 py-2.5">
       <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest">{label}</p>
       <p className={`mt-1 truncate text-[11px] font-black mono-data ${alert ? 'text-racing-red' : 'text-slate-900'}`}>{value}</p>
+    </div>
+  );
+}
+
+function ArticleBody({ text, fallback }: { text?: string; fallback: string }) {
+  const paragraphs = (text || fallback)
+    .split(/\n{2,}/)
+    .map(paragraph => paragraph.trim())
+    .filter(Boolean);
+
+  return (
+    <div className="space-y-3">
+      {paragraphs.map((paragraph, index) => (
+        <p key={`${index}-${paragraph.slice(0, 16)}`} className="text-[13px] font-bold leading-relaxed text-slate-600">
+          {paragraph}
+        </p>
+      ))}
     </div>
   );
 }

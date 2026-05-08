@@ -25,12 +25,25 @@ export interface RacingEntity {
 export interface NewsItem {
   id: string;
   title: string;
+  titleZh?: string;
+  titleEn?: string;
   summary?: string;
+  summaryZh?: string;
+  summaryEn?: string;
+  body?: string;
+  bodyZh?: string;
+  bodyEn?: string;
   source: string;
   time: string;
+  timeZh?: string;
+  timeEn?: string;
   category?: string;
+  categoryZh?: string;
+  categoryEn?: string;
   image: string;
   tags: string[];
+  link?: string;
+  publishedAt?: string;
 }
 
 export interface RaceSeries {
@@ -84,6 +97,7 @@ export interface RaceSession {
   status: 'UPCOMING' | 'LIVE' | 'FINISHED';
   result?: string;
   laps?: number;
+  localTime?: string;
 }
 
 export interface RaceEvent {
@@ -95,6 +109,14 @@ export interface RaceEvent {
   sessions: RaceSession[];
   status: 'UPCOMING' | 'LIVE' | 'FINISHED';
   trackDetail?: TrackDetail;
+  round?: string;
+  season?: string;
+  country?: string;
+  locality?: string;
+  localTime?: string;
+  countdown?: string;
+  currentSession?: RaceSession | null;
+  nextSession?: RaceSession | null;
 }
 
 export interface SimSetup {

@@ -571,6 +571,25 @@ function LibraryManager({
     if (!value) return items;
     return items.filter(item => [item.title, item.subtitle, item.category, item.source, item.status, item.id, item.tags.join(' ')].join(' ').toLowerCase().includes(value));
   }, [items, keyword]);
+  const quickCreate = groups.includes('EQUIPMENT')
+    ? [
+      { kind: 'EQUIPMENT_TYPE', label: '新增设备类型', desc: '方向盘基座、踏板、排挡、手刹、座舱、显示器/VR' },
+      { kind: 'EQUIPMENT_BRAND', label: '新增设备品牌', desc: '品牌国家、官网、产品线、价格带和售后备注' },
+      { kind: 'EQUIPMENT', label: '新增具体设备', desc: '参数、价格区间、平台兼容、优缺点和适合人群' },
+      { kind: 'GAME', label: '新增游戏资料', desc: '平台、车型赛道、入门设置、服务器和 MOD 信息' },
+      { kind: 'COMPATIBILITY', label: '新增兼容记录', desc: '设备和游戏/平台是否可用、驱动版本、注意事项' },
+      { kind: 'SETUP_TEMPLATE', label: '新增设置模板', desc: 'FFB、踏板曲线、按键映射，按入门/进阶/竞技沉淀' },
+    ]
+    : groups.includes('RACE')
+      ? [
+        { kind: 'SERIES', label: '新增赛事系列', desc: 'F1、MotoGP、NASCAR、WEC、WRC 等赛事入口' },
+        { kind: 'RACE', label: '新增分站赛事', desc: '赛道、时间、场次、状态、直播和票务入口' },
+        { kind: 'CIRCUIT', label: '新增赛道', desc: '国家、城市、长度、弯角、DRS、圈速纪录' },
+        { kind: 'TEAM', label: '新增车队', desc: '队标、赛车型号、总部、车手阵容和颜色' },
+        { kind: 'DRIVER', label: '新增车手', desc: '头像、车号、国籍、生日、车队和履历' },
+        { kind: 'LIVE_TEXT', label: '新增直播文字', desc: '事故、进站、超车、调查、无线电摘录' },
+      ]
+      : [];
 
   return (
     <section className="space-y-5">
@@ -579,6 +598,26 @@ function LibraryManager({
         desc={desc}
         action={<button className="inline-flex items-center gap-2 rounded-lg bg-slate-950 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800" onClick={() => onAdd(activeKind)}><Plus className="h-4 w-4" />新增 {contentKindLabels[activeKind]}</button>}
       />
+      {quickCreate.length > 0 && (
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {quickCreate.map(item => (
+            <button
+              key={item.kind}
+              className="rounded-lg border border-slate-200 bg-white p-4 text-left hover:border-slate-300 hover:bg-slate-50"
+              onClick={() => {
+                setActiveKind(item.kind);
+                onAdd(item.kind);
+              }}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-bold text-slate-950">{item.label}</p>
+                <Plus className="h-4 w-4 text-rose-600" />
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-500">{item.desc}</p>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         {groups.map(kind => (
           <button key={kind} className={`rounded-lg border p-4 text-left ${activeKind === kind ? 'border-slate-950 bg-slate-950 text-white' : 'border-slate-200 bg-white text-slate-900 hover:bg-slate-50'}`} onClick={() => setActiveKind(kind)}>
@@ -887,6 +926,7 @@ function ExternalDataPanel({
   const [source, setSource] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [syncNotice, setSyncNotice] = useState('');
 
   const jolpicaPath = () => {
     if (['results', 'qualifying', 'laps', 'pitstops'].includes(jolpicaKind)) return `${season}/${round}/${jolpicaKind}`;
@@ -927,9 +967,50 @@ function ExternalDataPanel({
       ? extractOpenF1Items(result, source.replace('openf1:', ''), openParams)
       : [];
 
+  const syncCurrentSeason = async () => {
+    setLoading(true);
+    setError('');
+    setSyncNotice('');
+    try {
+      const payload = await adminApi.syncCurrentF1(season);
+      setSyncNotice(`${payload.message}：${payload.imported} 条`);
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : '当前赛季同步失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const syncNews = async () => {
+    setLoading(true);
+    setError('');
+    setSyncNotice('');
+    try {
+      const payload = await adminApi.syncLatestNews(20);
+      setSyncNotice(`${payload.message}：${payload.synced} 条`);
+    } catch (exception) {
+      setError(exception instanceof Error ? exception.message : '最新新闻同步失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <section className="space-y-5">
       <SectionHeader title="外部 F1 数据接入" desc="Jolpica-F1 负责赛历、结果、积分、车手、车队、赛道；OpenF1 负责圈速、遥测、天气、Race Control、位置和车队语音。实时/遥测不建议手动录入。" />
+      <div className="rounded-lg border border-slate-200 bg-white p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <h3 className="font-bold text-slate-950">一键同步中心</h3>
+            <p className="mt-1 text-sm text-slate-500">把当前 F1 赛季赛历、积分榜和最新 Motorsport 新闻同步到本地资料库，前台仍会优先读取实时接口。</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button className="rounded-lg bg-slate-950 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50" onClick={syncCurrentSeason} disabled={loading}>同步当前 F1 赛季</button>
+            <button className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-50" onClick={syncNews} disabled={loading}>同步最新新闻</button>
+          </div>
+        </div>
+        {syncNotice && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">{syncNotice}</p>}
+      </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-lg border border-slate-200 bg-white p-5">
           <h3 className="font-bold text-slate-950">数据源策略</h3>

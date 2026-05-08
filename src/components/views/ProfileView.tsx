@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowUpRight, Bookmark, Camera, Check, Gamepad2, Gauge, Lightbulb, MessageSquare, Pencil, Plus, Save, Shield, Trash2, Trophy, User, Wrench, X } from 'lucide-react';
+import { ArrowUpRight, Bookmark, Camera, Check, Gamepad2, Gauge, Languages, Lightbulb, MessageSquare, Pencil, Plus, Save, Shield, Trash2, Trophy, User, Wrench, X } from 'lucide-react';
 import { useApp } from '../../AppContext';
 import { SavedItem } from '../../types';
+import { ui } from '../../i18n';
 
 export default function ProfileView() {
-  const { userProfile, setUserProfile, savedItems, removeSavedItem, openRoute } = useApp();
+  const { userProfile, setUserProfile, savedItems, removeSavedItem, openRoute, language, setLanguage } = useApp();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(userProfile);
   const [newGear, setNewGear] = useState('');
@@ -202,6 +203,36 @@ export default function ProfileView() {
           )}
         </div>
       </div>
+
+      <section className="glass-morphism rounded-[1.75rem] p-4 border border-white/80 shadow-premium">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-2xl bg-racing-blue/5 border border-racing-blue/10 flex items-center justify-center">
+              <Languages className="w-4 h-4 text-racing-blue" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-[13px] font-display font-black italic text-slate-900">{ui(language, '系统设置', 'System Settings')}</h3>
+              <p className="mt-1 text-[10px] font-bold text-slate-400">{ui(language, '切换后新闻、首页、赛事和主导航会跟随语言显示', 'News, home, races, and main navigation follow this language')}</p>
+            </div>
+          </div>
+          <div className="flex rounded-2xl bg-slate-100 p-1 border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setLanguage('zh')}
+              className={`px-3 py-2 rounded-xl text-[10px] font-black transition-all ${language === 'zh' ? 'bg-white text-racing-red shadow-sm' : 'text-slate-500'}`}
+            >
+              中文
+            </button>
+            <button
+              type="button"
+              onClick={() => setLanguage('en')}
+              className={`px-3 py-2 rounded-xl text-[10px] font-black transition-all ${language === 'en' ? 'bg-white text-racing-red shadow-sm' : 'text-slate-500'}`}
+            >
+              EN
+            </button>
+          </div>
+        </div>
+      </section>
 
       <div className="grid grid-cols-3 gap-3">
         <ProfileStat icon={Trophy} label="车队" value={draft.team} />
